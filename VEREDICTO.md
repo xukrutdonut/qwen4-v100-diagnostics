@@ -39,3 +39,17 @@ ggml-org (tabla integrada) antes de tocar motores, quants o culpar a la GPU.**
   con expertos mezclados GPU/CPU).
 - Probar el `mtp-Qwen4-35B-A3B-Q8_0.gguf` (MTP) y la visión (`mmproj`) sobre el Q8_0.
 - Servir vía llama-server en el router del stack si el rendimiento acompaña.
+
+## Benchmark Q8_0 en V100 (llama-bench, build sm_70, datos NVMe)
+
+| test | t/s |
+|---|---|
+| pp128 (ngl 12) | 2.90 ± 0.20 |
+| tg128 (ngl 12) | 1.26 ± 0.02 |
+
+`qwen4exp 35B.A3B Q8_0, 45.63 GiB, 55.52 B, CUDA, ngl 12`
+
+Coherente pero NO usable en producción: 45,6 GiB no caben en 32 GB y con solo 12 capas
+en GPU los expertos van por CPU (~1-3 t/s). Siguiente paso: **Q4_K_M de ggml-org**
+(27,99 GB, mismo empaquetado de tabla integrada que el Q8_0) para que quepa casi entero
+en la V100. NO confundir con el UD-Q4_K_M de Unsloth (tabla en shard aparte), que degenera.
