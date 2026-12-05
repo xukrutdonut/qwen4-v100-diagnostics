@@ -76,35 +76,40 @@ cd /mnt/data/modelos/gguf/qwen4-clean   # shard-1 SOLO + tabla aparte
 - En CPU y con `--gpu` → `!!!!!!!!...` (`--cache-ram` se clampa ~2,6 GB; la tabla
   de 14,3 GiB no cabe en el buffer de estados *parked*, se lee del disco).
 
-## NInfer-3090 (ashalliants) 0.23.0 + WarlaxZ V100
+## NInfer-3090 (ashalliants) 0.23.0 + WarlaxZ V100 — RE-PRUEBA en curso
+
+> **Actualización 05-dic tarde**: con el motor **0.23.0** (03-dic) ya NO hace falta compilar master:
+> el release ahora carga Qwen4-27B y Qwen4-35B-A3B (`qwen4exp`) desde metadata GGUF (PR #707).
+> El binario V100 0.23.0 está extraído en
+> `/mnt/data/modelos/ninfer/ashalliants/ninfer-v100-linux-x64-0.23.0-rtx3090/`
+> (`ninfer-serve`, `ninfer_bench`, `run-v100.sh`, sm_70; verificado: checksums OK).
+> El artefacto WarlaxZ Q8_0 se re-descarga (falló por permisos del dir root-owned; se va a
+> `warlaxz-qwen4-dl/` y luego se mueve). El **fallo del 04-dic fue por flags de Flash-Next**
+> (`--ngram-volume`, `--mtp-joint-acceptance`, `--cpu-verify-misses`, `--mtp-staged-drafts`,
+> `--gdn-async-commit`, `--reasoning-loop`): el motor responde *"this model does not use ... those
+> options are for Qwen3.8-Flash-Next only. Remove them"* y hace FATAL. Nueva línea:
 
 ```bash
-# 1) Compilar master (release v0.23.0 NO trae Qwen4; son commits del 04-dic)
-docker run --name ninfer-build -v /mnt/data/modelos/ninfer-3090-src:/src \
-  nvidia/cuda:12.8.1-devel-ubuntu24.04 bash -c \
-  'apt-get update -qq && apt-get install -y -qq cmake ninja-build g++ ccache pkg-config \
-     libzstd-dev libcurl4-openssl-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev \
-   && cd /src && ./scripts/v100_build.sh ninfer ninfer-serve'
-
-# 2) Servir (memlock=-1 obligatorio: 33 GiB de expertos a pintear en RAM)
+# Servir el Qwen4-35B-A3B Q8_0 con 0.23.0 — SIN flags de Flash-Next, con tabla n-gram residente
 docker run --name ninfer-qwen4 --gpus all --network host --ulimit memlock=-1:-1 \
-  -v <build>/apps:/app -v /mnt/data/modelos/ninfer/warlaxz-qwen4:/models \
-  -e LD_LIBRARY_PATH=/app:/usr/local/cuda/lib64 \
+  -v /mnt/data/modelos/ninfer/ashalliants/ninfer-v100-linux-x64-0.23.0-rtx3090:/opt/ninfer \
+  -v /mnt/data/modelos/ninfer/warlaxz-qwen4-dl:/models \
+  -e LD_LIBRARY_PATH=/opt/ninfer:/usr/local/cuda/lib64 \
   nvidia/cuda:12.8.1-devel-ubuntu24.04 bash -c \
   'apt-get update -qq && apt-get install -y -qq libavformat60 libavcodec60 libavutil58 \
      libswscale7 libcurl4 libzstd1 \
-   && exec /app/ninfer-serve /models/qwen4_35b_a3b_q8_0_vision.ninfer \
-      --host 0.0.0.0 --port 8090 --max-context 1048576 --kv-dtype int8 \
-      --spec mtp --draft-tokens 2 --vision \
-      --ngram-volume /models/qwen4_35b_a3b_q8_0.ngram --reasoning-loop conclude'
+   && exec /opt/ninfer/ninfer-serve /models/qwen4_35b_a3b_q8_0_vision.ninfer \
+      --host 0.0.0.0 --port 8090 --kv-dtype int8 \
+      --ngram-volume /models/qwen4_35b_a3b_q8_0.ngram'   # NINFER_NGRAM_VOLUME vía flag o env
 
 curl -s localhost:8090/v1/chat/completions -H 'Content-Type: application/json' \
-  -d '{"model":"Qwen4-35B-A3B","max_tokens":100,"messages":[{"role":"user","content":"hola"}]}'
+  -d '{"model":"Qwen4-35B-A3B","max_tokens":100,"messages":[{"role":"user","content":"capital de Francia?"}]}'
 ```
 
-- Cargó OK (weights 36,8 GiB a ~2,9 GiB/s) pero la salida es gibberish; el log decía:
-  `n-gram rows 448 (0 cached, 0 from RAM (0% of the blocks held), 424 block reads)` —
-  la tabla n-gram no estaba residente en RAM.
+- Puntos a vigilar: la tabla n-gram debe quedar **residente en RAM** (en el intento anterior
+  `n-gram rows 448 (0 cached, 0 from RAM (0% of the blocks held))` → gibberish); darle memoria
+  para la tabla (21,8 GiB Q8_0) + los pesos (36,8 GiB).
+- Si carga coherente → `ninfer_bench` para medir y completar la columna comparativa Qwen4 en NInfer.
 
 ## Bench obtenidos (por si sirven de referencia)
 

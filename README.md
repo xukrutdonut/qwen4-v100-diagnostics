@@ -5,9 +5,13 @@
 
 ## Resumen en 30 segundos
 
-- El **Qwen4-35B-A3B degenera** (salida incoherente) en la V100 con **los 4 motores probados**: RustingStrata, llama.cpp (CUDA sm_70), NInfer-all y NInfer-3090 + artefacto WarlaxZ.
-- **El checkpoint NO está roto**: el **mismo GGUF en CPU puro** (`llama.cpp` compilado sin CUDA, kernels f64/f32) genera texto **perfectamente coherente** («París es la capital de Francia…»).
-- La sospecha principal es que **las rutas nuevas del modelo (Gated DeltaNet, hiperconexiones, tabla n-gram) se emulan mal en Volta** (bf16/fp16 → NaN), aunque **aún queda un experimento pendiente** (el Q8_0 en la V100) y el caso no está 100 % cerrado.
+- **EL CASO ESTÁ RESUELTO (05-dic tarde)**: el Qwen4-35B-A3B **SÍ corre coherente y completo en
+  la V100** con RustingStrata 1.5.2 y el GGUF `Q4_K_M` de **ggml-org** (tabla n-gram integrada):
+  10240/10240 expertos residentes, decode **83.9/80.0 tok/s**, prefill 1513/1946. Ver `VEREDICTO.md`.
+- El eslabón era el **empaquetado UD** (tabla PLE en shard aparte), no la V100 ni el checkpoint.
+- Queda abierta la vía **ninfer-3090 v0.23.0** (03-dic), que ya carga Qwen4 desde metadata GGUF:
+  pendiente re-probar el artefacto WarlaxZ Q8_0 sin flags de Flash-Next (ver `comandos-probados.md`).
+- Histórico de la degeneración (por si sirve) abajo.
 
 ## El experimento de corte (CPU vs V100)
 
